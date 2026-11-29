@@ -57,12 +57,10 @@ void nglInit()
         is_monochrome = lcd_type() == SCR_320x240_4;
 
         if(is_monochrome)
-        {
             screen_inverted = new COLOR[SCREEN_WIDTH*SCREEN_HEIGHT];
-            lcd_init(SCR_320x240_565);
-        }
-        else
-            lcd_init(SCR_320x240_565);
+
+        // The renderer's COLOR buffer is RGB565 on both device families.
+        lcd_init(SCR_320x240_565);
     #else
         SDL_Init(SDL_INIT_VIDEO);
         scr = SDL_SetVideoMode(SCREEN_WIDTH, SCREEN_HEIGHT, 16, SDL_SWSURFACE);
