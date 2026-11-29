@@ -177,3 +177,46 @@ TEST_CASE("texel coordinates divide in full precision")
     const TexAcc u = texelOver(uq, q);
     CHECK(std::fabs(u.toFloat() - 40.0f) < 1e-3f);
 }
+
+TEST_CASE("shared texture reciprocal matches exact U and V division")
+{
+    const TexAcc target_u = TexAcc(TexFix(41.375f));
+    const TexAcc target_v = TexAcc(TexFix(9.625f));
+    const TexAcc denominators[] = {
+        TexAcc(TexFix(0.04f)),
+        TexAcc(TexFix(0.5f)),
+        TexAcc(TexFix(10.24f)),
+        TexAcc(TexFix(0.015625f)),
+        TexAcc(TexFix(0.0001f)) // exercises the exact fallback
+    };
+
+    for(const TexAcc denom : denominators)
+    {
+        const TexAcc numer_u = target_u * denom;
+        const TexAcc numer_v = target_v * denom;
+        const TexAcc exact_u = texelOver(numer_u, denom);
+        const TexAcc exact_v = texelOver(numer_v, denom);
+        TexAcc paired_u, paired_v;
+
+        texelOverPair(numer_u, numer_v, denom, paired_u, paired_v);
+
+        CHECK(paired_u.floor() == exact_u.floor());
+        CHECK(paired_v.floor() == exact_v.floor());
+        CHECK(paired_u.value - exact_u.value <= 2);
+        CHECK(exact_u.value - paired_u.value <= 2);
+        CHECK(paired_v.value - exact_v.value <= 2);
+        CHECK(exact_v.value - paired_v.value <= 2);
+
+        // The narrower per-pixel type must preserve the selected texel.
+        CHECK(TexFix(paired_u).floor() == exact_u.floor());
+        CHECK(TexFix(paired_v).floor() == exact_v.floor());
+    }
+}
+
+TEST_CASE("shared texture reciprocal safely handles a non-positive denominator")
+{
+    TexAcc u(123), v(456);
+    texelOverPair(TexAcc(50), TexAcc(75), TexAcc(0), u, v);
+    CHECK(u.value == 0);
+    CHECK(v.value == 0);
+}
