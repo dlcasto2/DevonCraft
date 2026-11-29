@@ -216,13 +216,19 @@
                 const TexAcc q_end = q + dq * span_steps;
                 const TexAcc uq_end = uq + duq * span_steps;
                 const TexAcc vq_end = vq + dvq * span_steps;
-                const TexAcc u_start = texelOver(uq, q);
-                const TexAcc v_start = texelOver(vq, q);
-                const TexAcc u_end = texelOver(uq_end, q_end);
-                const TexAcc v_end = texelOver(vq_end, q_end);
-                const TexAcc du = span_steps ? (u_end - u_start) / span_steps : TexAcc(0);
-                const TexAcc dv = span_steps ? (v_end - v_start) / span_steps : TexAcc(0);
-                TexAcc u = u_start, v = v_start;
+                TexAcc u_start_acc, v_start_acc, u_end_acc, v_end_acc;
+                texelOverPair(uq, vq, q, u_start_acc, v_start_acc);
+                texelOverPair(uq_end, vq_end, q_end, u_end_acc, v_end_acc);
+
+                // Q24 endpoints preserve perspective accuracy; Q16 is enough
+                // for per-pixel texel selection and halves inner-loop width.
+                const TexFix u_start = TexFix(u_start_acc);
+                const TexFix v_start = TexFix(v_start_acc);
+                const TexFix u_end = TexFix(u_end_acc);
+                const TexFix v_end = TexFix(v_end_acc);
+                const TexFix du = span_steps ? (u_end - u_start) / span_steps : TexFix(0);
+                const TexFix dv = span_steps ? (v_end - v_start) / span_steps : TexFix(0);
+                TexFix u = u_start, v = v_start;
 
                 for(int i = 0; i < span; ++i, ++x, ++z_buf, ++screen_buf)
                 {
@@ -245,10 +251,13 @@
                     u += du;
                     v += dv;
                     z += dz;
-                    uq += duq;
-                    vq += dvq;
-                    q += dq;
                 }
+
+                // The next span starts one pixel after this span's endpoint.
+                // Avoid three redundant 64-bit accumulations for every pixel.
+                uq = uq_end + duq;
+                vq = vq_end + dvq;
+                q = q_end + dq;
             }
 #else
             decltype(z_buffer) z_buf = z_buf_line + x1;
@@ -356,13 +365,19 @@
                 const TexAcc q_end = q + dq * span_steps;
                 const TexAcc uq_end = uq + duq * span_steps;
                 const TexAcc vq_end = vq + dvq * span_steps;
-                const TexAcc u_start = texelOver(uq, q);
-                const TexAcc v_start = texelOver(vq, q);
-                const TexAcc u_end = texelOver(uq_end, q_end);
-                const TexAcc v_end = texelOver(vq_end, q_end);
-                const TexAcc du = span_steps ? (u_end - u_start) / span_steps : TexAcc(0);
-                const TexAcc dv = span_steps ? (v_end - v_start) / span_steps : TexAcc(0);
-                TexAcc u = u_start, v = v_start;
+                TexAcc u_start_acc, v_start_acc, u_end_acc, v_end_acc;
+                texelOverPair(uq, vq, q, u_start_acc, v_start_acc);
+                texelOverPair(uq_end, vq_end, q_end, u_end_acc, v_end_acc);
+
+                // Q24 endpoints preserve perspective accuracy; Q16 is enough
+                // for per-pixel texel selection and halves inner-loop width.
+                const TexFix u_start = TexFix(u_start_acc);
+                const TexFix v_start = TexFix(v_start_acc);
+                const TexFix u_end = TexFix(u_end_acc);
+                const TexFix v_end = TexFix(v_end_acc);
+                const TexFix du = span_steps ? (u_end - u_start) / span_steps : TexFix(0);
+                const TexFix dv = span_steps ? (v_end - v_start) / span_steps : TexFix(0);
+                TexFix u = u_start, v = v_start;
 
                 for(int i = 0; i < span; ++i, ++x, ++z_buf, ++screen_buf)
                 {
@@ -385,10 +400,13 @@
                     u += du;
                     v += dv;
                     z += dz;
-                    uq += duq;
-                    vq += dvq;
-                    q += dq;
                 }
+
+                // The next span starts one pixel after this span's endpoint.
+                // Avoid three redundant 64-bit accumulations for every pixel.
+                uq = uq_end + duq;
+                vq = vq_end + dvq;
+                q = q_end + dq;
             }
 #else
             decltype(z_buffer) z_buf = z_buf_line + x1;
