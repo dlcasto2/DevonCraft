@@ -33,18 +33,19 @@ CX SP804 timer and clock-gate setup remains in its own branch. Reference:
 
 ### Display
 
-`nGL/gl.cpp` checks `lcd_type() == SCR_320x240_4`. In that mode it allocates a 16-bit
-intermediate buffer, inverts the rendered words for the classic panel convention,
-and calls `lcd_blit` with `SCR_320x240_16`. Ndless documents that format as RGB444,
-not as a native 4-bit grayscale buffer. The nGL renderer stores `COLOR` as RGB565,
-and the current monochrome display path only inverts the 16-bit words; it does not
-perform an explicit RGB565-to-RGB444 pack. `main.cpp` and `terrain.cpp` also run the
-loading texture and terrain atlas through the existing grayscale conversion, but
-that is not a verified final-framebuffer conversion. This is the main unresolved
-ClickPad graphics item: confirm how the classic LCD path interprets the blit words
-and add a measured format conversion if needed. No physical display test has been
-performed here. See the [Ndless LCD API](https://www.hackspire.org/Libndls/) and
-[Classic LCD controller notes](https://www.hackspire.org/Memory-mapped_IO_ports_on_Classic/).
+`nGL/gl.cpp` checks `lcd_type() == SCR_320x240_4`. In that mode it allocates a
+16-bit intermediate buffer, inverts the rendered words for the classic panel
+convention, and initializes/blits that buffer using `SCR_320x240_565`. This
+matches the nGL `COLOR` layout, which is RGB565; the source-format tag passed to
+Ndless therefore describes the actual 16-bit words in memory. The native ClickPad
+panel is still identified by `SCR_320x240_4`; the 16-bit value is the staging
+buffer format, not a claim that the panel itself is a 16-bit color display.
+`main.cpp` and `terrain.cpp` also run the loading texture and terrain atlas
+through the existing grayscale conversion, but that is separate from the final
+framebuffer blit. The remaining validation is to confirm the Ndless blitter's
+RGB565-to-native-grayscale output on a physical ClickPad. No physical display test
+has been performed here. See the [Ndless LCD API](https://www.hackspire.org/Libndls/)
+and [Classic LCD controller notes](https://www.hackspire.org/Memory-mapped_IO_ports_on_Classic/).
 
 ### Input
 
