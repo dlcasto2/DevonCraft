@@ -59,7 +59,7 @@ void nglInit()
         if(is_monochrome)
         {
             screen_inverted = new COLOR[SCREEN_WIDTH*SCREEN_HEIGHT];
-            lcd_init(SCR_320x240_16);
+            lcd_init(SCR_320x240_565);
         }
         else
             lcd_init(SCR_320x240_565);
@@ -266,7 +266,8 @@ void nglDisplay()
                     *--ptr_inv = static_cast<COLOR>(~gamma_table.apply(*ptr));
             }
 
-            lcd_blit(screen_inverted, SCR_320x240_16);
+            // The staging buffer contains COLOR words in RGB565 layout.
+            lcd_blit(screen_inverted, SCR_320x240_565);
         }
         else if(gamma_percent != 100 && screen_inverted)
         {
