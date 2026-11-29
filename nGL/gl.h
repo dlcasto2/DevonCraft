@@ -71,6 +71,37 @@ inline TexAcc texelOver(const TexAcc numer, const TexAcc denom)
     return result;
 }
 
+// Resolve both texture axes with one reciprocal-depth division. The result
+// remains Q24, so the span endpoints keep the renderer's existing precision.
+// Q16 reciprocal precision is far finer than one texel; extremely small q
+// values fall back to the exact division to keep the reciprocal in 32 bits.
+inline void texelOverPair(
+    const TexAcc numer_u, const TexAcc numer_v, const TexAcc denom,
+    TexAcc &u, TexAcc &v)
+{
+    if(denom.value <= 0)
+    {
+        u.value = 0;
+        v.value = 0;
+        return;
+    }
+
+    const uint64_t reciprocal_q16 =
+        ((static_cast<uint64_t>(1) << 40) + static_cast<uint64_t>(denom.value) / 2)
+        / static_cast<uint64_t>(denom.value);
+
+    if(reciprocal_q16 > 0xFFFFFFFFu)
+    {
+        u = texelOver(numer_u, denom);
+        v = texelOver(numer_v, denom);
+        return;
+    }
+
+    const int64_t reciprocal = static_cast<int64_t>(static_cast<uint32_t>(reciprocal_q16));
+    u.value = (numer_u.value * reciprocal) >> 16;
+    v.value = (numer_v.value * reciprocal) >> 16;
+}
+
  // Keep sampler indices inside the bitmap even when fixed-point interpolation
  // produces a coordinate just outside the texture edge.
 inline int clampTextureTexel(int coordinate, int extent)
