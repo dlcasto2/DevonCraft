@@ -1,91 +1,115 @@
 #include "blocklisttask.h"
 
 #include <algorithm>
+#include <cstdio>
 
-#include "blockrenderer.h"
-#include "playerinventory.h"
+#include "hotbar.h"
+#include "platform_time.h"
 #include "uikit.h"
-#include "inventory.h"
-#include "terrain.h"
-#include "texturetools.h"
 #include "worldtask.h"
-#include "trees.h"
 
 BlockListTask block_list_task;
 
-static const BLOCK_WDATA user_selectable[] = {
-    BLOCK_STONE,
-    BLOCK_COBBLESTONE,
-    BLOCK_DIRT,
-    BLOCK_GRASS,
-    BLOCK_SNOWY_GRASS,
-    BLOCK_SNOW,
-    BLOCK_ICE,
-    BLOCK_SAND,
-    BLOCK_SANDSTONE,
-    BLOCK_CACTUS,
-    BLOCK_WOOD,
-    BLOCK_SPRUCE_LOG,
-    BLOCK_BIRCH_LOG,
-    BLOCK_LEAVES,
-    BLOCK_SPRUCE_LEAVES,
-    BLOCK_BIRCH_LEAVES,
-    BLOCK_PLANKS_NORMAL,
-    BLOCK_PLANKS_DARK,
-    BLOCK_PLANKS_BRIGHT,
-    BLOCK_WALL,
-    BLOCK_GLASS,
-    BLOCK_DOOR,
-    BLOCK_COAL_ORE,
-    BLOCK_GOLD_ORE,
-    BLOCK_IRON_ORE,
-    BLOCK_DIAMOND_ORE,
-    BLOCK_REDSTONE_ORE,
-    BLOCK_EMERALD_ORE,
-    BLOCK_ANCIENT_DEBRIS,
-    BLOCK_OBSIDIAN,
-    BLOCK_EMERALD_BLOCK,
-    BLOCK_WOOL,
-    BLOCK_IRON,
-    BLOCK_GOLD,
-    BLOCK_DIAMOND,
-    BLOCK_GLOWSTONE,
-    BLOCK_NETHERRACK,
-    BLOCK_TNT,
-    BLOCK_SPONGE,
-    BLOCK_FURNACE,
-    BLOCK_CRAFTING_TABLE,
-    BLOCK_CHEST,
-    BLOCK_SMITHING_TABLE,
-    BLOCK_BED,
-    BLOCK_BOOKSHELF,
-    BLOCK_PUMPKIN,
-    getBLOCKWDATA(BLOCK_WATER, RANGE_WATER),
-    getBLOCKWDATA(BLOCK_LAVA, RANGE_LAVA),
-    getBLOCKWDATA(BLOCK_FLOWER, 0),
-    getBLOCKWDATA(BLOCK_FLOWER, 1),
-    getBLOCKWDATA(BLOCK_FLOWER, FLOWER_DEAD_BUSH),
-    getBLOCKWDATA(BLOCK_MUSHROOM, 0),
-    getBLOCKWDATA(BLOCK_MUSHROOM, 1),
-    getBLOCKWDATA(BLOCK_WHEAT, 0),
-    BLOCK_SAPLING,
-    getBLOCKWDATA(BLOCK_SAPLING, static_cast<uint8_t>(TreeKind::SPRUCE)),
-    getBLOCKWDATA(BLOCK_SAPLING, static_cast<uint8_t>(TreeKind::BIRCH)),
-    BLOCK_SPIDERWEB,
-    BLOCK_TORCH,
-    BLOCK_CAKE,
-    BLOCK_REDSTONE_LAMP,
-    BLOCK_REDSTONE_SWITCH,
-    BLOCK_PRESSURE_PLATE,
-    BLOCK_REDSTONE_WIRE,
-    BLOCK_REDSTONE_TORCH
+constexpr int BlockListTask::columns, BlockListTask::rows, BlockListTask::page_size;
+
+namespace {
+constexpr int panel_w = 210, panel_h = 194;
+constexpr int px = (SCREEN_WIDTH - panel_w) / 2, py = (SCREEN_HEIGHT - panel_h) / 2 - 5;
+constexpr int gx = (SCREEN_WIDTH - PlayerInventory::HOTBAR * SLOT) / 2;
+constexpr int grid_y = py + 38, hotbar_y = py + 161;
+
+enum Key : uint32_t {
+    PAD_UP = 1u << 0, PAD_RIGHT = 1u << 1, PAD_LEFT = 1u << 2, PAD_DOWN = 1u << 3,
+    ARROW_UP = 1u << 4, ARROW_RIGHT = 1u << 5, ARROW_LEFT = 1u << 6, ARROW_DOWN = 1u << 7,
+    ESC = 1u << 8, PERIOD = 1u << 9, TAB = 1u << 10, ZERO = 1u << 11,
+    FIVE = 1u << 12, CLICK = 1u << 13, ENTER = 1u << 14,
+    MINUS = 1u << 15, PLUS = 1u << 16, SEVEN = 1u << 17, NINE = 1u << 18,
+    ONE = 1u << 19, THREE = 1u << 20, DEL = 1u << 21
 };
+constexpr uint32_t directions = PAD_UP | PAD_RIGHT | PAD_LEFT | PAD_DOWN |
+                                ARROW_UP | ARROW_RIGHT | ARROW_LEFT | ARROW_DOWN;
 
-constexpr int user_selectable_count = sizeof(user_selectable)/sizeof(*user_selectable);
-
-BlockListTask::BlockListTask()
+uint32_t readCreativeKeys()
 {
-    static_assert(fields_x * fields_y >= sizeof(user_selectable)/sizeof(*user_selectable), "Not enough fields");
+    struct Binding { const t_key *key; Key bit; };
+    static const Binding bindings[] = {
+        {&KEY_NSPIRE_8, PAD_UP}, {&KEY_NSPIRE_6, PAD_RIGHT},
+        {&KEY_NSPIRE_4, PAD_LEFT}, {&KEY_NSPIRE_2, PAD_DOWN},
+        {&KEY_NSPIRE_UP, ARROW_UP}, {&KEY_NSPIRE_RIGHT, ARROW_RIGHT},
+        {&KEY_NSPIRE_LEFT, ARROW_LEFT}, {&KEY_NSPIRE_DOWN, ARROW_DOWN},
+        {&KEY_NSPIRE_ESC, ESC}, {&KEY_NSPIRE_PERIOD, PERIOD},
+        {&KEY_NSPIRE_TAB, TAB}, {&KEY_NSPIRE_0, ZERO}, {&KEY_NSPIRE_5, FIVE},
+        {&KEY_NSPIRE_CLICK, CLICK}, {&KEY_NSPIRE_ENTER, ENTER},
+        {&KEY_NSPIRE_MINUS, MINUS}, {&KEY_NSPIRE_PLUS, PLUS},
+        {&KEY_NSPIRE_7, SEVEN}, {&KEY_NSPIRE_9, NINE},
+        {&KEY_NSPIRE_1, ONE}, {&KEY_NSPIRE_3, THREE}, {&KEY_NSPIRE_DEL, DEL}
+    };
+    uint32_t held = 0;
+    for(const Binding &binding : bindings)
+        if(Task::keyPressed(*binding.key))
+            held |= binding.bit;
+    return held;
+}
+
+void outline(TEXTURE &dst, int x, int y, COLOR c)
+{
+    fillRect(dst, x, y, SLOT, 1, c);
+    fillRect(dst, x, y + SLOT - 1, SLOT, 1, c);
+    fillRect(dst, x, y, 1, SLOT, c);
+    fillRect(dst, x + SLOT - 1, y, 1, SLOT, c);
+}
+
+void drawCell(TEXTURE &dst, int x, int y, ItemStack item, bool selected, bool marked, bool catalog_item)
+{
+    drawSlot(dst, x, y);
+    if(selected)
+        drawSlotHighlight(dst, x, y);
+    if(catalog_item)
+        drawItemIcon(dst, x + 1, y + 1, item);
+    else
+        drawItemStack(dst, x + 1, y + 1, item);
+    if(selected)
+    {
+        // The ordinary slot bevel is light too. Use paired light and dark
+        // corners so the focus is distinct against both dark and light icons.
+        outline(dst, x, y, ui::TEXT_WHITE);
+        fillRect(dst, x + 1, y + 1, 4, 2, ui::DARK_TEXT);
+        fillRect(dst, x + 1, y + 1, 2, 4, ui::DARK_TEXT);
+        fillRect(dst, x + SLOT - 5, y + SLOT - 3, 4, 2, ui::DARK_TEXT);
+        fillRect(dst, x + SLOT - 3, y + SLOT - 5, 2, 4, ui::DARK_TEXT);
+    }
+    if(marked)
+        fillRect(dst, x + SLOT - 5, y + 1, 4, 4, ui::YELLOW);
+}
+} // namespace
+
+int BlockListTask::pageCount() const
+{
+    return std::max(1, (creativeCatalogSize(tab) + page_size - 1) / page_size);
+}
+
+int BlockListTask::pageEntries() const
+{
+    return std::max(0, std::min(page_size, creativeCatalogSize(tab) - page * page_size));
+}
+
+int BlockListTask::inventorySlot(int position) const
+{
+    return position < PlayerInventory::SLOTS - columns ? position + columns : position - (PlayerInventory::SLOTS - columns);
+}
+
+void BlockListTask::changeTab(int delta)
+{
+    const int n = static_cast<int>(CreativeTab::COUNT);
+    tab = static_cast<CreativeTab>((static_cast<int>(tab) + n + delta) % n);
+    page = cursor = 0;
+}
+
+void BlockListTask::changePage(int delta)
+{
+    const int n = pageCount();
+    page = (page + n + delta) % n;
+    cursor = std::max(0, std::min(cursor, pageEntries() - 1));
 }
 
 void BlockListTask::makeCurrent()
@@ -93,118 +117,164 @@ void BlockListTask::makeCurrent()
     if(!background_saved)
         saveBackground();
 
+    storage = false;
+    redraw = true;
+    move_source = -1;
+    inv_cursor = PlayerInventory::SLOTS - columns + player_inventory.selected;
+    notice = nullptr;
+    // Period is typically still held while opening the menu. Suppress that
+    // key's edge but don't block any other button until it is released.
+    keys.reset(readCreativeKeys());
     Task::makeCurrent();
 }
 
 void BlockListTask::render()
 {
+    // The world is paused and the background stays fixed. Redraw only
+    // after input so icon rendering doesn't delay keypad polling.
+    if(!redraw)
+        return;
+    redraw = false;
+    TEXTURE &dst = *screen;
     drawBackground();
-    darkenRect(*screen, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+    darkenRect(dst, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+    drawPanel(dst, px, py, panel_w, panel_h);
+    drawPixelText(dst, "Creative Inventory", px + 9, py + 7, ui::DARK_TEXT, false);
 
-    // A creative-style panel: the block grid on top, the hotbar row below.
-    const int px = (SCREEN_WIDTH - panel_width) / 2, py = (SCREEN_HEIGHT - panel_height) / 2 - 6;
-    drawPanel(*screen, px, py, panel_width, panel_height);
-    drawPixelText(*screen, "Blocks", px + 8, py + 6, ui::DARK_TEXT, false);
+    const int selected_slot = player_inventory.selected;
+    ItemStack selected_item;
 
-    const int gx = px + 7, gy = py + 18;
-    for(int i = 0; i < fields_x * fields_y; ++i)
+    if(storage)
     {
-        const int sx = gx + SLOT * (i % fields_x), sy = gy + SLOT * (i / fields_x);
-        drawSlot(*screen, sx, sy);
-        if(i < user_selectable_count)
-            drawItemStack(*screen, sx + 1, sy + 1, ItemStack::ofBlock(user_selectable[i]));
+        drawPixelText(dst, "Player Storage", gx, py + 23, ui::DARK_TEXT, false);
+        const int storage_size = PlayerInventory::SLOTS - columns;
+        for(int p = 0; p < storage_size; ++p)
+        {
+            const int x = gx + p % columns * SLOT, y = grid_y + p / columns * SLOT;
+            const int id = inventorySlot(p);
+            drawCell(dst, x, y, player_inventory.slots[id], inv_cursor == p, move_source == id, false);
+        }
+        selected_item = player_inventory.slots[inventorySlot(inv_cursor)];
+    }
+    else
+    {
+        char heading[40];
+        std::snprintf(heading, sizeof(heading), "%s  %d/%d  (%d items)",
+                      creativeTabName(tab), page + 1, pageCount(), creativeCatalogSize(tab));
+        drawPixelText(dst, heading, gx, py + 23, ui::DARK_TEXT, false);
+        const int first = page * page_size;
+        for(int i = 0; i < page_size; ++i)
+        {
+            const int x = gx + i % columns * SLOT, y = grid_y + i / columns * SLOT;
+            const ItemStack item = creativeCatalogItem(tab, first + i);
+            drawCell(dst, x, y, item, i == cursor && !item.empty(), false, true);
+            if(i == cursor)
+                selected_item = item;
+        }
     }
 
-    const int hy = gy + SLOT * fields_y + 4;
-    for(int i = 0; i < PlayerInventory::HOTBAR; ++i)
+    const char *label = notice ? notice :
+        selected_item.id == BLOCK_BEDROCK && !selected_item.empty() ? "Bedrock (cannot break)" :
+        selected_item.empty() ? "Empty slot" : itemName(selected_item);
+    drawPixelText(dst, label, gx, py + 148, ui::DARK_TEXT, false);
+    for(int i = 0; i < columns; ++i)
     {
-        drawSlot(*screen, gx + SLOT * i, hy);
-        drawItemStack(*screen, gx + SLOT * i + 1, hy + 1, player_inventory.slots[i]);
+        const bool hover = storage && inventorySlot(inv_cursor) == i;
+        drawCell(dst, gx + i * SLOT, hotbar_y, player_inventory.slots[i], hover, move_source == i, false);
+        if(i == selected_slot)
+            fillRect(dst, gx + i * SLOT + 3, hotbar_y + SLOT + 2, SLOT - 6, 2, ui::DARK_TEXT);
     }
-    // the slot that 5 will fill
-    const int hx = gx + SLOT * player_inventory.selected;
-    fillRect(*screen, hx, hy - 1, SLOT, 1, 0xFFFF);
-    fillRect(*screen, hx, hy + SLOT, SLOT, 1, 0xFFFF);
-    fillRect(*screen, hx - 1, hy - 1, 1, SLOT + 2, 0xFFFF);
-    fillRect(*screen, hx + SLOT, hy - 1, 1, SLOT + 2, 0xFFFF);
 
-    const int cx = gx + SLOT * (current_selection % fields_x), cy = gy + SLOT * (current_selection / fields_x);
-    drawSlotHighlight(*screen, cx, cy);
-    drawItemStack(*screen, cx + 1, cy + 1, ItemStack::ofBlock(user_selectable[current_selection]));
-    drawTooltip(*screen, global_block_renderer.getName(user_selectable[current_selection]), cx + 14, cy - 14);
-
-    drawPixelTextCenter(*screen, "5 put in slot   1/3 pick slot   . close", SCREEN_WIDTH / 2, py + panel_height + 4, ui::TEXT);
+    if(storage)
+    {
+        drawPixelTextCenter(dst, "8426 move   5 mark/move   Del clear",
+                           SCREEN_WIDTH / 2, py + panel_h + 4, ui::TEXT);
+        drawPixelTextCenter(dst, "Tab/0 catalog   . close",
+                           SCREEN_WIDTH / 2, py + panel_h + 14, ui::TEXT);
+    }
+    else
+    {
+        drawPixelTextCenter(dst, "+/- tabs   7/9 pages   1/3 hotbar   Tab/0 storage",
+                           SCREEN_WIDTH / 2, py + panel_h + 4, ui::TEXT);
+        drawPixelTextCenter(dst, "8426 move   5 full stack   Enter one   . close",
+                           SCREEN_WIDTH / 2, py + panel_h + 14, ui::TEXT);
+    }
 }
 
 void BlockListTask::logic()
 {
-    if(key_held_down)
-        key_held_down = keyPressed(KEY_NSPIRE_ESC) || keyPressed(KEY_NSPIRE_PERIOD) || keyPressed(KEY_NSPIRE_2) || keyPressed(KEY_NSPIRE_8) || keyPressed(KEY_NSPIRE_4) || keyPressed(KEY_NSPIRE_6) || keyPressed(KEY_NSPIRE_1) || keyPressed(KEY_NSPIRE_3) || keyPressed(KEY_NSPIRE_5) || keyPressed(KEY_NSPIRE_UP) || keyPressed(KEY_NSPIRE_DOWN) || keyPressed(KEY_NSPIRE_LEFT) || keyPressed(KEY_NSPIRE_RIGHT)  || keyPressed(KEY_NSPIRE_CLICK);
-    else if(keyPressed(KEY_NSPIRE_ESC) || keyPressed(KEY_NSPIRE_PERIOD))
+    const uint32_t held = readCreativeKeys();
+    const uint32_t action = keys.update(held, directions, platformTicks(), platformTickRate());
+    if(!action)
+        return;
+    redraw = true;
+
+    const bool close = action & (ESC | PERIOD);
+    const bool toggle = action & (TAB | ZERO);
+    const bool left = action & (PAD_LEFT | ARROW_LEFT), right = action & (PAD_RIGHT | ARROW_RIGHT);
+    const bool up = action & (PAD_UP | ARROW_UP), down = action & (PAD_DOWN | ARROW_DOWN);
+    const bool confirm = action & (FIVE | CLICK), single = action & ENTER;
+    const bool previous_tab = action & MINUS, next_tab = action & PLUS;
+    const bool previous_page = action & SEVEN, next_page = action & NINE;
+    const bool previous_slot = action & ONE, next_slot = action & THREE;
+    const bool clear = action & DEL;
+    notice = nullptr;
+    if(close)
     {
+        move_source = -1;
+        key_held_down = true; // Do not immediately reopen or quit the world.
         world_task.makeCurrent();
-
-        key_held_down = true;
     }
-    else if(keyPressed(KEY_NSPIRE_2) || keyPressed(KEY_NSPIRE_DOWN))
+    else if(toggle)
     {
-        current_selection += fields_x;
-        if(current_selection >= user_selectable_count)
-            current_selection %= fields_x;
-
-        key_held_down = true;
+        storage = !storage;
+        move_source = -1;
     }
-    else if(keyPressed(KEY_NSPIRE_8) || keyPressed(KEY_NSPIRE_UP))
+    else if(left || right || up || down)
     {
-        if(current_selection >= fields_x)
-            current_selection -= fields_x;
+        const int dx = right ? 1 : left ? -1 : 0, dy = down ? 1 : up ? -1 : 0;
+        if(storage)
+            inv_cursor = creativeGridStep(inv_cursor, PlayerInventory::SLOTS, columns, dx, dy);
         else
+            cursor = creativeGridStep(cursor, pageEntries(), columns, dx, dy);
+    }
+    else if(previous_slot || next_slot)
+    {
+        if(previous_slot) hotbarPrev(); else hotbarNext();
+    }
+    else if(storage)
+    {
+        const int id = inventorySlot(inv_cursor);
+        if(clear)
         {
-            current_selection = ((user_selectable_count - 1) / fields_x) * fields_x + (current_selection % fields_x);
-            if(current_selection >= user_selectable_count)
-                current_selection -= fields_x;
+            player_inventory.slots[id] = ItemStack();
+            if(move_source == id)
+                move_source = -1;
+            notice = "Slot cleared";
         }
-
-        key_held_down = true;
-    }
-    else if(keyPressed(KEY_NSPIRE_4) || keyPressed(KEY_NSPIRE_LEFT))
-    {
-        if(current_selection % fields_x == 0)
+        else if(confirm || single)
         {
-            current_selection += fields_x - 1;
-            if(current_selection >= user_selectable_count)
-                current_selection = user_selectable_count - 1;
+            if(move_source >= 0)
+            {
+                creativeMove(player_inventory, move_source, id);
+                move_source = -1;
+            }
+            else if(!player_inventory.slots[id].empty())
+            {
+                move_source = id;
+                notice = "Pick a destination";
+            }
         }
-        else
-            current_selection--;
-
-        key_held_down = true;
     }
-    else if(keyPressed(KEY_NSPIRE_6) || keyPressed(KEY_NSPIRE_RIGHT))
+    else if(previous_tab || next_tab)
+        changeTab(next_tab ? 1 : -1);
+    else if(previous_page || next_page)
+        changePage(next_page ? 1 : -1);
+    else if(confirm || single)
     {
-        if(current_selection % fields_x != fields_x-1 && current_selection < user_selectable_count - 1)
-            current_selection++;
-        else
-            current_selection -= current_selection % fields_x;
-
-        key_held_down = true;
-    }
-    else if(keyPressed(KEY_NSPIRE_1)) //Switch inventory slot
-    {
-        current_inventory.previousSlot();
-
-        key_held_down = true;
-    }
-    else if(keyPressed(KEY_NSPIRE_3))
-    {
-        current_inventory.nextSlot();
-
-        key_held_down = true;
-    }
-    else if(keyPressed(KEY_NSPIRE_5) || keyPressed(KEY_NSPIRE_CLICK))
-    {
-        current_inventory.setCurrentBlock(user_selectable[current_selection]);
-
-        key_held_down = true;
+        const auto result = creativeGive(player_inventory, creativeCatalogItem(tab, page * page_size + cursor),
+                                         player_inventory.selected, !single);
+        if(result == CreativeGiveResult::STORAGE_FULL)
+            notice = "Storage full: clear a slot";
     }
 }

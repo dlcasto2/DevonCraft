@@ -15,6 +15,7 @@ static SDL_Surface *scr;
 #include "gl.h"
 #include "fastmath.h"
 #include "gamma.h"
+#include "raster_reciprocals.h"
 
 #define M(m, y, x) (m.data[y][x])
 #define P(m, y, x) (m->data[y][x])

@@ -71,34 +71,36 @@ inline TexAcc texelOver(const TexAcc numer, const TexAcc denom)
     return result;
 }
 
-// Resolve both texture axes with one reciprocal-depth division. The result
-// remains Q24, so the span endpoints keep the renderer's existing precision.
-// If the reciprocal does not fit 32 bits, retain the exact-division fallback.
-inline void texelOverPair(
-    const TexAcc numer_u, const TexAcc numer_v, const TexAcc denom,
+// Resolve both texture axes using the same reciprocal. Rows whose reciprocal
+// depth is constant can reuse this value across all their spans.
+inline uint64_t texelReciprocalQ24(TexAcc denom)
+{
+    const uint64_t positive = static_cast<uint64_t>(denom.value);
+    return positive && denom.value > 0
+        ? ((uint64_t(1) << 48) + positive / 2) / positive
+        : 0;
+}
+
+inline void texelOverPairWithReciprocal(
+    TexAcc numer_u, TexAcc numer_v, TexAcc denom, uint64_t reciprocal_q24,
     TexAcc &u, TexAcc &v)
 {
-    if(denom.value <= 0)
-    {
-        u.value = 0;
-        v.value = 0;
-        return;
-    }
-
-    const uint64_t reciprocal_q24 =
-        ((static_cast<uint64_t>(1) << 48) + static_cast<uint64_t>(denom.value) / 2)
-        / static_cast<uint64_t>(denom.value);
-
     if(reciprocal_q24 > 0xFFFFFFFFu)
     {
+        // Preserve the exact-division fallback for distant geometry.
         u = texelOver(numer_u, denom);
         v = texelOver(numer_v, denom);
         return;
     }
 
-    const int64_t reciprocal = static_cast<int64_t>(static_cast<uint32_t>(reciprocal_q24));
+    const int64_t reciprocal = static_cast<uint32_t>(reciprocal_q24);
     u.value = (numer_u.value * reciprocal) >> 24;
     v.value = (numer_v.value * reciprocal) >> 24;
+}
+
+inline void texelOverPair(TexAcc numer_u, TexAcc numer_v, TexAcc denom, TexAcc &u, TexAcc &v)
+{
+    texelOverPairWithReciprocal(numer_u, numer_v, denom, texelReciprocalQ24(denom), u, v);
 }
 
  // Keep sampler indices inside the bitmap even when fixed-point interpolation

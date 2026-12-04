@@ -103,8 +103,8 @@ Controls
 | 5 | Jump (hold in water to swim up) | Take or put down a stack; on the result slot, craft one / in the recipe list, craft one (hold to repeat) |
 | 7 | Place block, use a bucket, or use a chest, furnace, crafting table, bed or smithing table | Take half, or put down one / in the recipe list, lay the recipe out in the grid |
 | 9 | Attack the mob under the crosshair; otherwise break blocks (hold in survival) | |
-| 1 / 3 | Previous / next hotbar slot | Pick the hotbar slot (block list) |
-| . | Inventory (creative: block list) | Close |
+| 1 / 3 | Previous / next hotbar slot | Pick the hotbar slot (creative) |
+| . | Open inventory | Close |
 | enter | | Send a stack to the other section / on the result slot or in the recipe list, craft as many as you can |
 | tab | | Switch between the slots and the recipe list |
 | menu | Game menu | Back |
@@ -114,6 +114,20 @@ Controls
 | ctrl + . | Screenshot | |
 | ctrl + shift + . | Save screenshot and toggle USB transfer mode while the game stays open | |
 
+### Creative inventory
+
+Set Game Mode to Creative and press **.**. The catalog includes every registered
+block and item, including plant variants, source fluids, tools, food, and materials.
+Use the arrows (or **8/4/6/2**) to move, **+/-** for categories, **7/9** for pages,
+and **1/3** to choose the destination hotbar slot. Press **5** for a full stack
+or **Enter** for one. A different item in the destination slot is stowed in player
+storage if it fits; otherwise the slot is not changed. Placed bedrock remains
+unbreakable.
+
+Press **Tab** or **0** to open the 27 storage slots and the 9-slot hotbar.
+Press **5** to mark a stack, move the cursor, and press **5** to move, merge,
+or swap. Press **Del** to clear the focused slot. Press **.** or **Esc**
+to return to the world. The survival crafting screen is unchanged.
 
 During USB transfer mode, DevonCraft keeps running with the operating system's USB file-transfer interrupts enabled. Use the DevonCraft USB Bridge (or a compatible TI-Nspire file manager) to receive the newest `/documents/ndless/screenshot_N.ppm.tns` file; do not use live-screen capture. Press **ctrl + shift + .** again to restore the game's normal interrupt-masked mode. The original **ctrl + .** screenshot shortcut remains unchanged.
 

@@ -1,6 +1,8 @@
 #include <cmath>
+#include <initializer_list>
 #include "doctest.h"
 #include "gl.h"
+#include "raster_reciprocals.h"
 
 TEST_CASE("aligned mesh vertices receive perspective texture coordinates")
 {
@@ -222,4 +224,18 @@ TEST_CASE("shared texture reciprocal safely handles a non-positive denominator")
     texelOverPair(TexAcc(50), TexAcc(75), TexAcc(0), u, v);
     CHECK(u.value == 0);
     CHECK(v.value == 0);
+}
+
+TEST_CASE("raster width reciprocals preserve signed division in both scan directions")
+{
+    for(int width = 1; width <= SCREEN_WIDTH + 2; ++width)
+    {
+        for(int sign : {-1, 1})
+        {
+            const int signed_width = sign * width;
+            const auto reciprocal = ngl_raster::widthReciprocal(signed_width);
+            CHECK(reciprocal.q16 == (TexFix(1) / signed_width).value);
+            CHECK(reciprocal.q24 == (TexAcc(1) / signed_width).value);
+        }
+    }
 }
