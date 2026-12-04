@@ -99,8 +99,9 @@ static bool drawTriangle(ProcessedPosition *processed, const IndexedVertex &low,
     for(unsigned int i = 0; i < clipped_count; ++i)
         nglPerspective(&clipped[i]);
 
-    // Clipping preserves polygon winding. Cull clipped triangles and quads
-    // consistently before checking visibility or fan-triangulating the polygon.
+    // Clipping preserves polygon winding. Reject a back-facing polygon
+    // before off-screen culling: GL_QUADS uses false to suppress its second
+    // triangle, and an off-screen first half must not expose that second half.
     if(backface_culling
        && nglIsBackface(&clipped[0], &clipped[1], &clipped[2]))
         return false;

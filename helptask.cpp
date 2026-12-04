@@ -13,7 +13,7 @@ const char *const controls[][2] = {
     { "7", "Place, use blocks / trade" },
     { "9", "Break block (hold in survival)" },
     { "1 / 3", "Previous / next hotbar slot" },
-    { ".", "Inventory (creative: block list)" },
+    { ".", "Open inventory" },
     { "Menu", "Game menu" },
     { "Esc", "Save and quit" },
     { "+ / -", "View distance" },

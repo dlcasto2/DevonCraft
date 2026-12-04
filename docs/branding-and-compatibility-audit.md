@@ -39,13 +39,14 @@ The keypad code reads `0x900E0000 + key.row`. Ndless key definitions store `row`
 an already-offset value such as `0x10` or `0x12`, so this reaches the keypad data
 register window beginning at `0x900E0010`; a cleared key bit is treated as pressed.
 
-The biggest unverified area is display format. nGL's `COLOR` is RGB565, while the
-classic path sends inverted 16-bit words as `SCR_320x240_16`; Ndless documents that
-format as RGB444. The current code does not explicitly convert each rendered pixel
-from RGB565 to RGB444. The classic mode detection, grayscale texture conversion,
-and blit call compile at source level, but tonal correctness is not established.
-This must be resolved with API-level verification and a real ClickPad display test
-before calling the port complete.
+The display path uses a source format that matches the renderer buffer.
+nGL's `COLOR` is RGB565, and the classic path now sends the inverted 16-bit
+intermediate buffer using `SCR_320x240_565` for both `lcd_init()` and
+`lcd_blit()`. The native classic panel is still detected as
+`SCR_320x240_4`; that detection is separate from the RGB565 source-buffer format.
+There is no application-side channel repack in this path. The remaining display
+validation is to confirm that the Ndless blitter converts the RGB565 source to the
+native 4-bit grayscale panel with correct tonal output on a physical ClickPad.
 
 The three core 320x240 16-bit buffers (render target, monochrome intermediate,
 and depth buffer) use about 450 KiB combined, excluding texture atlases, world

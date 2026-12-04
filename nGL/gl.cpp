@@ -15,6 +15,7 @@ static SDL_Surface *scr;
 #include "gl.h"
 #include "fastmath.h"
 #include "gamma.h"
+#include "raster_reciprocals.h"
 
 #define M(m, y, x) (m.data[y][x])
 #define P(m, y, x) (m->data[y][x])
@@ -57,12 +58,10 @@ void nglInit()
         is_monochrome = lcd_type() == SCR_320x240_4;
 
         if(is_monochrome)
-        {
             screen_inverted = new COLOR[SCREEN_WIDTH*SCREEN_HEIGHT];
-            lcd_init(SCR_320x240_16);
-        }
-        else
-            lcd_init(SCR_320x240_565);
+
+        // The renderer's COLOR buffer is RGB565 on both device families.
+        lcd_init(SCR_320x240_565);
     #else
         SDL_Init(SDL_INIT_VIDEO);
         scr = SDL_SetVideoMode(SCREEN_WIDTH, SCREEN_HEIGHT, 16, SDL_SWSURFACE);
@@ -266,7 +265,8 @@ void nglDisplay()
                     *--ptr_inv = static_cast<COLOR>(~gamma_table.apply(*ptr));
             }
 
-            lcd_blit(screen_inverted, SCR_320x240_16);
+            // The staging buffer contains COLOR words in RGB565 layout.
+            lcd_blit(screen_inverted, SCR_320x240_565);
         }
         else if(gamma_percent != 100 && screen_inverted)
         {

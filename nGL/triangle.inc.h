@@ -185,16 +185,21 @@
         const int line_width = x2 - x1;
         if(__builtin_expect(line_width >= 1, true))
         {
-            const auto inv_l = Fix<16, int32_t>(1) / line_width;
+            const auto reciprocal = ngl_raster::widthReciprocal(line_width);
+            Fix<16, int32_t> inv_l;
+            inv_l.value = reciprocal.q16;
             const TriFix dz = (zend - zstart) * inv_l;
             TriFix z = zstart;
 
             #ifdef TEXTURE_SUPPORT
-                const TexAcc inv_tex = TexAcc(1) / line_width;
+                TexAcc inv_tex;
+                inv_tex.value = reciprocal.q24;
                 const TexAcc duq = (uqend - uqstart) * inv_tex;
                 const TexAcc dvq = (vqend - vqstart) * inv_tex;
                 const TexAcc dq = (qend - qstart) * inv_tex;
                 TexAcc uq = uqstart, vq = vqstart, q = qstart;
+                const bool constant_depth = dq.value == 0;
+                const uint64_t row_q24 = constant_depth ? texelReciprocalQ24(q) : 0;
             #elif defined(INTERPOLATE_COLORS)
                 const TriFix dr = (rend - rstart) * inv_l;
                 const TriFix dg = (gend - gstart) * inv_l;
@@ -216,13 +221,22 @@
                 const TexAcc q_end = q + dq * span_steps;
                 const TexAcc uq_end = uq + duq * span_steps;
                 const TexAcc vq_end = vq + dvq * span_steps;
-                const TexAcc u_start = texelOver(uq, q);
-                const TexAcc v_start = texelOver(vq, q);
-                const TexAcc u_end = texelOver(uq_end, q_end);
-                const TexAcc v_end = texelOver(vq_end, q_end);
-                const TexAcc du = span_steps ? (u_end - u_start) / span_steps : TexAcc(0);
-                const TexAcc dv = span_steps ? (v_end - v_start) / span_steps : TexAcc(0);
-                TexAcc u = u_start, v = v_start;
+                TexAcc u_start_acc, v_start_acc, u_end_acc, v_end_acc;
+                const uint64_t start_q24 = constant_depth ? row_q24 : texelReciprocalQ24(q);
+                texelOverPairWithReciprocal(uq, vq, q, start_q24, u_start_acc, v_start_acc);
+                TexFix du, dv;
+                if(span_steps)
+                {
+                    const uint64_t end_q24 = constant_depth ? row_q24 : texelReciprocalQ24(q_end);
+                    texelOverPairWithReciprocal(uq_end, vq_end, q_end, end_q24, u_end_acc, v_end_acc);
+                    const TexFix u_delta = TexFix(u_end_acc) - TexFix(u_start_acc);
+                    const TexFix v_delta = TexFix(v_end_acc) - TexFix(v_start_acc);
+                    // Full spans are common. Constant-division code avoids
+                    // a software divide for each axis on ARM9.
+                    du = span_steps == 7 ? u_delta / 7 : u_delta / span_steps;
+                    dv = span_steps == 7 ? v_delta / 7 : v_delta / span_steps;
+                }
+                TexFix u = TexFix(u_start_acc), v = TexFix(v_start_acc);
 
                 for(int i = 0; i < span; ++i, ++x, ++z_buf, ++screen_buf)
                 {
@@ -245,10 +259,13 @@
                     u += du;
                     v += dv;
                     z += dz;
-                    uq += duq;
-                    vq += dvq;
-                    q += dq;
                 }
+
+                // The next span starts one pixel after this span's endpoint.
+                // Avoid three redundant 64-bit accumulations for every pixel.
+                uq = uq_end + duq;
+                vq = vq_end + dvq;
+                q = q_end + dq;
             }
 #else
             decltype(z_buffer) z_buf = z_buf_line + x1;
@@ -324,17 +341,22 @@
         const int line_width = x1 - x2;
         if(__builtin_expect(line_width <= -1, true))
         {
-            const auto inv_l = Fix<16, int32_t>(1) / line_width;
+            const auto reciprocal = ngl_raster::widthReciprocal(line_width);
+            Fix<16, int32_t> inv_l;
+            inv_l.value = reciprocal.q16;
             //Here are the differences
             const TriFix dz = (zend - zstart) * inv_l;
             TriFix z = zend;
 
             #ifdef TEXTURE_SUPPORT
-                const TexAcc inv_tex = TexAcc(1) / line_width;
+                TexAcc inv_tex;
+                inv_tex.value = reciprocal.q24;
                 const TexAcc duq = (uqend - uqstart) * inv_tex;
                 const TexAcc dvq = (vqend - vqstart) * inv_tex;
                 const TexAcc dq = (qend - qstart) * inv_tex;
                 TexAcc uq = uqend, vq = vqend, q = qend;
+                const bool constant_depth = dq.value == 0;
+                const uint64_t row_q24 = constant_depth ? texelReciprocalQ24(q) : 0;
             #elif defined(INTERPOLATE_COLORS)
                 const TriFix dg = (gend - gstart) * inv_l;
                 const TriFix db = (bend - bstart) * inv_l;
@@ -356,13 +378,22 @@
                 const TexAcc q_end = q + dq * span_steps;
                 const TexAcc uq_end = uq + duq * span_steps;
                 const TexAcc vq_end = vq + dvq * span_steps;
-                const TexAcc u_start = texelOver(uq, q);
-                const TexAcc v_start = texelOver(vq, q);
-                const TexAcc u_end = texelOver(uq_end, q_end);
-                const TexAcc v_end = texelOver(vq_end, q_end);
-                const TexAcc du = span_steps ? (u_end - u_start) / span_steps : TexAcc(0);
-                const TexAcc dv = span_steps ? (v_end - v_start) / span_steps : TexAcc(0);
-                TexAcc u = u_start, v = v_start;
+                TexAcc u_start_acc, v_start_acc, u_end_acc, v_end_acc;
+                const uint64_t start_q24 = constant_depth ? row_q24 : texelReciprocalQ24(q);
+                texelOverPairWithReciprocal(uq, vq, q, start_q24, u_start_acc, v_start_acc);
+                TexFix du, dv;
+                if(span_steps)
+                {
+                    const uint64_t end_q24 = constant_depth ? row_q24 : texelReciprocalQ24(q_end);
+                    texelOverPairWithReciprocal(uq_end, vq_end, q_end, end_q24, u_end_acc, v_end_acc);
+                    const TexFix u_delta = TexFix(u_end_acc) - TexFix(u_start_acc);
+                    const TexFix v_delta = TexFix(v_end_acc) - TexFix(v_start_acc);
+                    // Full spans are common. Constant-division code avoids
+                    // a software divide for each axis on ARM9.
+                    du = span_steps == 7 ? u_delta / 7 : u_delta / span_steps;
+                    dv = span_steps == 7 ? v_delta / 7 : v_delta / span_steps;
+                }
+                TexFix u = TexFix(u_start_acc), v = TexFix(v_start_acc);
 
                 for(int i = 0; i < span; ++i, ++x, ++z_buf, ++screen_buf)
                 {
@@ -385,10 +416,13 @@
                     u += du;
                     v += dv;
                     z += dz;
-                    uq += duq;
-                    vq += dvq;
-                    q += dq;
                 }
+
+                // The next span starts one pixel after this span's endpoint.
+                // Avoid three redundant 64-bit accumulations for every pixel.
+                uq = uq_end + duq;
+                vq = vq_end + dvq;
+                q = q_end + dq;
             }
 #else
             decltype(z_buffer) z_buf = z_buf_line + x1;

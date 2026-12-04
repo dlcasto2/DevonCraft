@@ -404,7 +404,7 @@ void WorldTask::logic()
 
         key_held_down = true;
     }
-    else if(keyPressed(KEY_NSPIRE_PERIOD)) //Open list of blocks (or take screenshot with Ctrl + .)
+    else if(keyPressed(KEY_NSPIRE_PERIOD)) //Open inventory (or take screenshot with Ctrl + .)
     {
         if(keyPressed(KEY_NSPIRE_CTRL) && keyPressed(KEY_NSPIRE_SHIFT))
         {
@@ -729,7 +729,7 @@ bool WorldTask::useBlock(int bx, int by, int bz)
     const BLOCK b = getBLOCK(target);
     if(b != BLOCK_CHEST && b != BLOCK_SMITHING_TABLE && b != BLOCK_BED && b != BLOCK_CRAFTING_TABLE && b != BLOCK_FURNACE)
         return false;
-    // Creative has the block list instead, so a table there is just a block.
+    // Creative uses its own inventory, so a table there is just a block.
     if(b == BLOCK_CRAFTING_TABLE && player_state.mode != GameMode::SURVIVAL)
         return false;
 
